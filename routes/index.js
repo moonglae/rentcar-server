@@ -4,19 +4,39 @@ const db = require("../firebase");
 
 // Отримати всі бронювання для конкретного користувача
 router.get("/bookings", async (req, res) => {
-  const { userId } = req.query;
+  const { userId, startDate, endDate } = req.query;
   if (!userId) {
     return res.status(400).json({ error: "userId is required" });
   }
   try {
     const snapshot = await db.collection("bookings").where("userId", "==", userId).get();
     const bookings = [];
-    snapshot.forEach(doc => bookings.push({ id: doc.id, ...doc.data() }));
+
+    // Підготовка фільтрів
+    let filterStart = startDate ? new Date(startDate + "T00:00:00") : null;
+    let filterEnd = endDate ? new Date(endDate + "T00:00:00") : null;
+
+    snapshot.forEach(doc => {
+      const data = doc.data();
+      let bookingStart = new Date(data.startDate + "T00:00:00");
+      let bookingEnd = new Date(data.endDate + "T00:00:00");
+
+      // Фільтрація по діапазону дат
+      let isInRange = true;
+      if (filterStart && bookingEnd < filterStart) isInRange = false;
+      if (filterEnd && bookingStart > filterEnd) isInRange = false;
+
+      if (isInRange) {
+        bookings.push({ id: doc.id, ...data });
+      }
+    });
+
     res.json(bookings);
   } catch (error) {
     res.status(500).json({ error: "Database error", details: error.message });
   }
 });
+
 
 // Додати нове бронювання з перевіркою доступності
 router.post("/bookings", async (req, res) => {
